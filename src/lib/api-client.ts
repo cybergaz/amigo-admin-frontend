@@ -47,6 +47,150 @@ interface MarqueeBanner {
   updated_at: string | null;
 }
 
+interface DiagnosticReport {
+  id: string;
+  user_id: string;
+  s3_key: string;
+  app_version: string | null;
+  platform: string | null;
+  device_name: string | null;
+  size_bytes: number | null;
+  source: string; // 'self' | 'requested'
+  status: string;
+  resolved_at: string | null; // set once an admin marks it resolved
+  resolved_by: string | null; // admin user id who resolved it
+  created_at: string;
+}
+
+// The /admin/diagnostics list response carries pagination fields as siblings of
+// `data` (the rows), not nested under it.
+type DiagnosticsListResponse = ApiResponse<DiagnosticReport[]> & {
+  totalCount?: number;
+  page?: number;
+  limit?: number;
+};
+
+// ---- Diagnostics comparison (pulled phone bundle vs live server data) ----
+// The backend reverse-maps the phone bundle's message IDs against the main DB,
+// so admins see real messages + delivery/read receipts side by side instead of
+// opaque IDs. Overview = chats list + sync watermarks; chat = per-message +
+// per-member receipt comparison.
+interface DiagnosticsComparisonReport {
+  id: string;
+  user_id: string;
+  app_version: string | null;
+  platform: string | null;
+  device_name: string | null;
+  source: string;
+  created_at: string;
+}
+interface DiagnosticsSyncTotals {
+  chats: number | null;
+  unread: number | null;
+  need_sync: number | null;
+  seq_ready: number | null;
+  outbox_pending: number | null;
+}
+interface DiagnosticsComparisonPhone {
+  generated_at: string | null;
+  app: Record<string, unknown> | null;
+  window_days: number;
+  sync_totals: DiagnosticsSyncTotals | null;
+}
+interface DiagnosticsComparisonChatRow {
+  chat_id: string;
+  name: string | null;
+  type: string;
+  member_count: number;
+  phone_msg_count: number;
+  server_msg_count: number;
+  discrepancy: boolean;
+}
+interface DiagnosticsSyncCompareRow {
+  id: string | null;
+  name: string | null;
+  type: string | null;
+  unread: number | null;
+  seq_head: number | null;
+  last_seq: number | null;
+  srv_last_seq: number | null;
+  local_read: number | null;
+  server_read: number | null;
+  local_delivered: number | null;
+  server_delivered: number | null;
+  others_read: number | null;
+  others_delivered: number | null;
+  joined_seq: number | null;
+  seq_ready: number | null;
+  need_sync: number | null;
+}
+interface DiagnosticsUsageSession {
+  started_at: string | null; // ISO
+  ended_at: string | null; // ISO (snapshot time if the session was still open)
+  duration_ms: number | null;
+  open: boolean; // true = still in the foreground at snapshot time
+  ended_reason: string | null; // 'background' | 'closed' | 'recovered' | null
+  app_version: string | null;
+}
+interface DiagnosticsUsage {
+  retention_days: number;
+  session_count: number;
+  sessions: DiagnosticsUsageSession[];
+}
+interface DiagnosticsComparisonOverview {
+  report: DiagnosticsComparisonReport;
+  phone: DiagnosticsComparisonPhone;
+  chats: DiagnosticsComparisonChatRow[];
+  sync_compare: DiagnosticsSyncCompareRow[];
+  usage?: DiagnosticsUsage; // on-device app-usage sessions (phone-only)
+}
+interface DiagnosticsReceiptSide {
+  delivered_at: string | null;
+  read_at: string | null;
+}
+interface DiagnosticsMessageReceipt {
+  user_id: string;
+  name: string | null;
+  server: DiagnosticsReceiptSide | null;
+  phone: DiagnosticsReceiptSide | null;
+}
+interface DiagnosticsServerMessage {
+  sender_id: string | null;
+  sender_name: string | null;
+  type: string;
+  sent_at: string | null;
+  seq: number | null;
+  deleted: boolean;
+  body: string | null;
+  replied_to: string | null;
+}
+interface DiagnosticsPhoneMessage {
+  sender_id: string | null;
+  type: string | null;
+  sent_at: string | null;
+  seq: number | null;
+  is_failed: boolean;
+  server_acked: boolean;
+  deleted: boolean;
+}
+type DiagnosticsMessageStatus = 'match' | 'mismatch' | 'missing_on_phone' | 'missing_on_server';
+interface DiagnosticsComparisonMessage {
+  id: string;
+  status: DiagnosticsMessageStatus;
+  server: DiagnosticsServerMessage | null;
+  phone: DiagnosticsPhoneMessage | null;
+  receipts: DiagnosticsMessageReceipt[];
+}
+interface DiagnosticsComparisonChat {
+  chat: { id: string; name: string | null; type: string; member_count: number };
+  members: Record<string, string>;
+  window_days: number;
+  messages: DiagnosticsComparisonMessage[];
+}
+
+// Columns the Users table can be sorted by (server-side).
+type UserSortKey = 'name' | 'last_seen' | 'app_version';
+
 interface PaginatedUsersResponse {
   users: UserType[];
   pagination: {
@@ -188,7 +332,7 @@ interface CommunityGroup {
   type: string;
   metadata?: any;
   created_at: string;
-  active_time_slots?: Array<{ start_time: string; end_time: string }>;
+  active_time_slots?: Array<{ start_time: string; end_time: string; }>;
   timezone?: string;
   active_days?: number[];
   members?: Array<{
@@ -258,7 +402,7 @@ interface ReportEvidenceMessage {
   sender_id: string | null;
   type: string;
   body: string | null;
-  attachments: { url: string; mime?: string; name?: string }[] | null;
+  attachments: { url: string; mime?: string; name?: string; }[] | null;
   sent_at: string | null;
 }
 
@@ -273,7 +417,7 @@ interface ReportEvidence {
   captured_at: string;
   reporter: ReportEvidencePerson | null;
   reported_user: ReportEvidencePerson | null;
-  chat: { id: string; type: string; title: string | null; member_count: number | null } | null;
+  chat: { id: string; type: string; title: string | null; member_count: number | null; } | null;
   reported_message: ReportEvidenceMessage | null;
   recent_messages: ReportEvidenceMessage[] | null;
 }
@@ -284,7 +428,7 @@ interface ReportDetail extends ReportListItem {
   reporter_blocked: boolean;
   reporter_left: boolean;
   reviewed_at: string | null;
-  reviewed_by: { id: string; name: string | null } | null;
+  reviewed_by: { id: string; name: string | null; } | null;
   review_note: string | null;
 }
 
@@ -360,7 +504,7 @@ interface RecoveryRequestsResponse {
 // Failure bodies carry a machine code in `error` (house envelope), which the
 // shared ApiResponse type does not declare.
 const apiErrorCode = (res: ApiResponse<unknown>): string | undefined =>
-  (res as ApiResponse<unknown> & { error?: string }).error;
+  (res as ApiResponse<unknown> & { error?: string; }).error;
 
 
 const get_token_from_cookies = () => {
@@ -368,13 +512,53 @@ const get_token_from_cookies = () => {
   const match = document.cookie.match(new RegExp('(^| )' + 'access_token' + '=([^;]+)'));
   if (match) return match[2];
   return null;
+};
+
+// The backend returns these when the access token is missing/expired:
+// 401 (legacy), 498 (expired JWT), 499 (no token). A role 403 is NOT here —
+// refreshing can't fix a permissions problem, so those pass straight through.
+const AUTH_EXPIRED_STATUSES = new Set([401, 498, 499]);
+
+// One shared in-flight refresh: a burst of parallel calls that all see an
+// expired access token fires a SINGLE POST /auth/refresh, not one per call.
+let refreshInFlight: Promise<boolean> | null = null;
+async function refreshAccessTokenOnce(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const r = await fetch(`${API_BASE_URL}/auth/refresh`, {
+          method: "POST",
+          credentials: "include",
+        });
+        return r.ok;
+      } catch {
+        return false;
+      }
+    })();
+    // Clear once settled so a later expiry can refresh again.
+    void refreshInFlight.finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
+function redirectToLogin() {
+  if (typeof window === "undefined") return;
+  if (window.location.pathname === "/login") return;
+  try {
+    localStorage.removeItem("user-storage");
+  } catch {
+    /* ignore */
+  }
+  window.location.href = "/login";
 }
 
 class ApiClient {
 
   // token = get_token_from_cookies();
 
-  async makeRequest<T>(endpoint: string, options: RequestInit = {}): Promise<ApiResponse<T>> {
+  async makeRequest<T>(endpoint: string, options: RequestInit = {}, _retried = false): Promise<ApiResponse<T>> {
 
     const url = `${API_BASE_URL}${endpoint}`;
 
@@ -392,78 +576,63 @@ class ApiClient {
       // console.log(`🚀 API Request: ${options.method || "GET"} -> ${url}`, { body: options.body ? JSON.parse(options.body as string) : undefined, headers: defaultOptions.headers, });
 
       const response = await fetch(url, defaultOptions);
-      const data = await response.json();
 
-      // console.log(`📥 API Response: ${options.method || "GET"} -> ${url}`, { api_res_status: response.status, data, });
-
-      if (!response.ok && response.status === 401) {
-        console.error(`❌ API Error: ${options.method || "GET"} ${url}`, data);
-        // trying to get access token again from refresh token
-        const refresh_response = await fetch(`${API_BASE_URL}/auth/refresh`, {
-          method: 'POST',
-          credentials: "include",
-        });
-
-        if (refresh_response.ok) {
-          const refreshData = await refresh_response.json();
-          console.log('🔄 Token refreshed successfully:', refreshData);
-
-          // Reload the page to apply the new token
-          if (typeof window !== 'undefined') {
-            window.location.reload();
-          }
+      // Access token missing/expired (401/498/499): refresh ONCE (shared across
+      // concurrent calls) and RETRY the original request, so the dashboard loads
+      // data instead of silently rendering empty until a manual re-login. The
+      // refresh call itself and other /auth/* calls are never retried here.
+      if (
+        !response.ok &&
+        AUTH_EXPIRED_STATUSES.has(response.status) &&
+        !endpoint.startsWith("/auth/")
+      ) {
+        if (!_retried && (await refreshAccessTokenOnce())) {
+          return this.makeRequest<T>(endpoint, options, true);
         }
-        // else {
-        //   // console.error('❌ Token refresh failed:', await refresh_response.text());
-        //   // remove all auth cookies 
-        //   console.error('❌ Token refresh failed. Redirecting to login.');
-        //   // document.cookie = "access_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
-        //   // document.cookie = "refresh_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
-        //   // Optionally, you can redirect the user to the login page
-        //
-        //   // Redirect to login page
-        //   // if (typeof window !== 'undefined') {
-        //   //   window.location.href = '/login';
-        //   // }
-        // }
+        // Refresh failed, or the retry still came back unauthorized: the refresh
+        // token is gone/expired → the session is genuinely over. Send to login.
+        console.error(`❌ Session expired: ${options.method || "GET"} ${url}`);
+        redirectToLogin();
       }
 
-      return data;
+      return (await response.json()) as ApiResponse<T>;
     } catch (error: any) {
       console.error(`❌ Error Making Api Call: ${options.method || "GET"} ${url}`, error.message);
       return {
         success: false,
         message: "ERROR MakeRequest : Network error or server is unreachable.",
         code: 0,
-      }
+      };
     }
   }
 
-  async getUsers(page: number = 1, limit: number = 10, search?: string, user_role?: string): Promise<ApiResponse<PaginatedUsersResponse>> {
+  async getUsers(page: number = 1, limit: number = 10, search?: string, user_role?: string, sort?: UserSortKey, dir?: 'asc' | 'desc'): Promise<ApiResponse<PaginatedUsersResponse>> {
     const searchParam = search ? `&search=${encodeURIComponent(search)}` : '';
-    return this.makeRequest<PaginatedUsersResponse>(`/admin/fetch-all-users?page=${page}&limit=${limit}${searchParam}&role=${user_role || ''}`);
+    // Server-side sort (so it orders the whole result set, not just the page).
+    const sortParam = sort ? `&sort=${encodeURIComponent(sort)}&dir=${dir === 'asc' ? 'asc' : 'desc'}` : '';
+    return this.makeRequest<PaginatedUsersResponse>(`/admin/fetch-all-users?page=${page}&limit=${limit}${searchParam}&role=${user_role || ''}${sortParam}`);
   }
 
   async getDashboardStats(): Promise<ApiResponse<DashboardStats>> {
     return this.makeRequest<DashboardStats>('/admin/dashboard-stats');
   }
 
-  async updateUserRole(id: number, role: string): Promise<ApiResponse<{ id: number; role: string }>> {
-    return this.makeRequest<{ id: number; role: string }>('/admin/update-user-role', {
+  async updateUserRole(id: number, role: string): Promise<ApiResponse<{ id: number; role: string; }>> {
+    return this.makeRequest<{ id: number; role: string; }>('/admin/update-user-role', {
       method: 'PUT',
       body: JSON.stringify({ id, role }),
     });
   }
 
-  async updateUserCallAccess(id: number, call_access: boolean): Promise<ApiResponse<{ id: number; call_access: boolean }>> {
-    return this.makeRequest<{ id: number; call_access: boolean }>('/admin/update-user-call-access', {
+  async updateUserCallAccess(id: number, call_access: boolean): Promise<ApiResponse<{ id: number; call_access: boolean; }>> {
+    return this.makeRequest<{ id: number; call_access: boolean; }>('/admin/update-user-call-access', {
       method: 'PUT',
       body: JSON.stringify({ id, call_access }),
     });
   }
 
-  async deleteUser(id: number | string): Promise<ApiResponse<{ id: number; name: string }>> {
-    return this.makeRequest<{ id: number; name: string }>(`/admin/delete-user/${id}`, {
+  async deleteUser(id: number | string): Promise<ApiResponse<{ id: number; name: string; }>> {
+    return this.makeRequest<{ id: number; name: string; }>(`/admin/delete-user/${id}`, {
       method: 'DELETE',
     });
   }
@@ -484,15 +653,15 @@ class ApiClient {
     });
   }
 
-  async updateCommunity(communityId: number, data: { name?: string; metadata?: any }): Promise<ApiResponse<Community>> {
+  async updateCommunity(communityId: number, data: { name?: string; metadata?: any; }): Promise<ApiResponse<Community>> {
     return this.makeRequest<Community>(`/community/${communityId}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     });
   }
 
-  async deleteCommunity(communityId: number): Promise<ApiResponse<{ success: boolean }>> {
-    return this.makeRequest<{ success: boolean }>(`/community/${communityId}`, {
+  async deleteCommunity(communityId: number): Promise<ApiResponse<{ success: boolean; }>> {
+    return this.makeRequest<{ success: boolean; }>(`/community/${communityId}`, {
       method: 'DELETE',
     });
   }
@@ -502,15 +671,15 @@ class ApiClient {
     return this.makeRequest<CommunityMember[]>(`/community/${communityId}/members`);
   }
 
-  async addCommunityMembers(communityId: number, user_ids: number[], role?: "member" | "admin"): Promise<ApiResponse<{ success: boolean }>> {
-    return this.makeRequest<{ success: boolean }>(`/community/${communityId}/members/add`, {
+  async addCommunityMembers(communityId: number, user_ids: number[], role?: "member" | "admin"): Promise<ApiResponse<{ success: boolean; }>> {
+    return this.makeRequest<{ success: boolean; }>(`/community/${communityId}/members/add`, {
       method: 'POST',
       body: JSON.stringify({ user_ids, role }),
     });
   }
 
-  async removeCommunityMembers(communityId: number, user_ids: number[]): Promise<ApiResponse<{ success: boolean }>> {
-    return this.makeRequest<{ success: boolean }>(`/community/${communityId}/members/remove`, {
+  async removeCommunityMembers(communityId: number, user_ids: number[]): Promise<ApiResponse<{ success: boolean; }>> {
+    return this.makeRequest<{ success: boolean; }>(`/community/${communityId}/members/remove`, {
       method: 'POST',
       body: JSON.stringify({ user_ids }),
     });
@@ -523,7 +692,7 @@ class ApiClient {
 
   async createCommunityGroup(communityId: number, data: {
     title: string;
-    active_time_slots: Array<{ start_time: string; end_time: string }>;
+    active_time_slots: Array<{ start_time: string; end_time: string; }>;
     timezone?: string;
     active_days?: number[];
     member_ids?: number[];
@@ -536,7 +705,7 @@ class ApiClient {
 
   async updateCommunityGroup(conversationId: number, data: {
     title?: string;
-    active_time_slots?: Array<{ start_time: string; end_time: string }>;
+    active_time_slots?: Array<{ start_time: string; end_time: string; }>;
     timezone?: string;
     active_days?: number[];
   }): Promise<ApiResponse<CommunityGroup>> {
@@ -546,22 +715,22 @@ class ApiClient {
     });
   }
 
-  async deleteCommunityGroup(conversationId: number): Promise<ApiResponse<{ success: boolean }>> {
-    return this.makeRequest<{ success: boolean }>(`/community/groups/${conversationId}`, {
+  async deleteCommunityGroup(conversationId: number): Promise<ApiResponse<{ success: boolean; }>> {
+    return this.makeRequest<{ success: boolean; }>(`/community/groups/${conversationId}`, {
       method: 'DELETE',
     });
   }
 
   // Community group management APIs
-  async addCommunityGroups(communityId: number, groupIds: number[]): Promise<ApiResponse<{ group_ids: number[] }>> {
-    return this.makeRequest<{ group_ids: number[] }>(`/community/${communityId}/groups/add`, {
+  async addCommunityGroups(communityId: number, groupIds: number[]): Promise<ApiResponse<{ group_ids: number[]; }>> {
+    return this.makeRequest<{ group_ids: number[]; }>(`/community/${communityId}/groups/add`, {
       method: 'POST',
       body: JSON.stringify({ group_ids: groupIds }),
     });
   }
 
-  async removeCommunityGroups(communityId: number, groupIds: number[]): Promise<ApiResponse<{ group_ids: number[] }>> {
-    return this.makeRequest<{ group_ids: number[] }>(`/community/${communityId}/groups/remove`, {
+  async removeCommunityGroups(communityId: number, groupIds: number[]): Promise<ApiResponse<{ group_ids: number[]; }>> {
+    return this.makeRequest<{ group_ids: number[]; }>(`/community/${communityId}/groups/remove`, {
       method: 'POST',
       body: JSON.stringify({ group_ids: groupIds }),
     });
@@ -571,8 +740,8 @@ class ApiClient {
     return this.makeRequest<CommunityGroup[]>('/community/all-groups');
   }
 
-  async addGroupToCommunities(groupId: number, communityIds: number[]): Promise<ApiResponse<{ added_to_communities: number; errors?: string[] }>> {
-    return this.makeRequest<{ added_to_communities: number; errors?: string[] }>('/community/add-group-to-communities', {
+  async addGroupToCommunities(groupId: number, communityIds: number[]): Promise<ApiResponse<{ added_to_communities: number; errors?: string[]; }>> {
+    return this.makeRequest<{ added_to_communities: number; errors?: string[]; }>('/community/add-group-to-communities', {
       method: 'POST',
       body: JSON.stringify({ group_id: groupId, community_ids: communityIds }),
     });
@@ -593,7 +762,7 @@ class ApiClient {
 
   async createStandaloneGroup(data: {
     title: string;
-    active_time_slots: Array<{ start_time: string; end_time: string }>;
+    active_time_slots: Array<{ start_time: string; end_time: string; }>;
     timezone?: string;
   }): Promise<ApiResponse<CommunityGroup>> {
     return this.makeRequest<CommunityGroup>(`/community/create-standalone-group`, {
@@ -606,29 +775,29 @@ class ApiClient {
     return this.makeRequest<StandaloneGroup>(`/chat/get-group-info/${conversationId}`);
   }
 
-  async updateGroupTitle(conversationId: number, title: string): Promise<ApiResponse<{ success: boolean }>> {
-    return this.makeRequest<{ success: boolean }>('/chat/update-group-title', {
+  async updateGroupTitle(conversationId: number, title: string): Promise<ApiResponse<{ success: boolean; }>> {
+    return this.makeRequest<{ success: boolean; }>('/chat/update-group-title', {
       method: 'PUT',
       body: JSON.stringify({ conversation_id: conversationId, title }),
     });
   }
 
-  async addGroupMembers(conversationId: number, user_ids: number[], role?: "admin" | "member"): Promise<ApiResponse<{ success: boolean }>> {
-    return this.makeRequest<{ success: boolean }>('/chat/add-members', {
+  async addGroupMembers(conversationId: number, user_ids: number[], role?: "admin" | "member"): Promise<ApiResponse<{ success: boolean; }>> {
+    return this.makeRequest<{ success: boolean; }>('/chat/add-members', {
       method: 'POST',
       body: JSON.stringify({ conversation_id: conversationId, user_ids, role }),
     });
   }
 
-  async removeGroupMember(conversationId: number, user_id: number): Promise<ApiResponse<{ success: boolean }>> {
-    return this.makeRequest<{ success: boolean }>('/chat/remove-member', {
+  async removeGroupMember(conversationId: number, user_id: number): Promise<ApiResponse<{ success: boolean; }>> {
+    return this.makeRequest<{ success: boolean; }>('/chat/remove-member', {
       method: 'DELETE',
       body: JSON.stringify({ conversation_id: conversationId, user_id }),
     });
   }
 
-  async deleteConversation(conversationId: number): Promise<ApiResponse<{ success: boolean }>> {
-    return this.makeRequest<{ success: boolean }>(`/chat/delete-conversation/${conversationId}`, {
+  async deleteConversation(conversationId: number): Promise<ApiResponse<{ success: boolean; }>> {
+    return this.makeRequest<{ success: boolean; }>(`/chat/delete-conversation/${conversationId}`, {
       method: 'DELETE',
     });
   }
@@ -845,22 +1014,22 @@ class ApiClient {
   }
 
   // ── User provisioning + PIN management (super-admin only) ───────────────────
-  async createUser(name: string, phone: string, password_pin: string): Promise<ApiResponse<{ id: string; name: string; phone: string; role: string; created_at: string }>> {
+  async createUser(name: string, phone: string, password_pin: string): Promise<ApiResponse<{ id: string; name: string; phone: string; role: string; created_at: string; }>> {
     return this.makeRequest('/admin/create-user', {
       method: 'POST',
       body: JSON.stringify({ name, phone, password_pin }),
     });
   }
 
-  async updateUserPasswordPin(user_id: number | string, pin: string): Promise<ApiResponse<{ id: string }>> {
-    return this.makeRequest<{ id: string }>('/admin/user/set-password-pin', {
+  async updateUserPasswordPin(user_id: number | string, pin: string): Promise<ApiResponse<{ id: string; }>> {
+    return this.makeRequest<{ id: string; }>('/admin/user/set-password-pin', {
       method: 'POST',
       body: JSON.stringify({ user_id, pin }),
     });
   }
 
-  async updateUserAdminPin(user_id: number | string, pin: string): Promise<ApiResponse<{ id: string }>> {
-    return this.makeRequest<{ id: string }>('/admin/user/set-admin-pin', {
+  async updateUserAdminPin(user_id: number | string, pin: string): Promise<ApiResponse<{ id: string; }>> {
+    return this.makeRequest<{ id: string; }>('/admin/user/set-admin-pin', {
       method: 'POST',
       body: JSON.stringify({ user_id, pin }),
     });
@@ -872,8 +1041,8 @@ class ApiClient {
     return this.makeRequest<PinResetRequestsResponse>(`/admin/pin-reset-requests?${query.toString()}`);
   }
 
-  async resolvePinResetRequest(id: string, status: 'accepted' | 'rejected' = 'rejected'): Promise<ApiResponse<{ id: string }>> {
-    return this.makeRequest<{ id: string }>(`/admin/pin-reset-requests/${id}/resolve`, {
+  async resolvePinResetRequest(id: string, status: 'accepted' | 'rejected' = 'rejected'): Promise<ApiResponse<{ id: string; }>> {
+    return this.makeRequest<{ id: string; }>(`/admin/pin-reset-requests/${id}/resolve`, {
       method: 'POST',
       body: JSON.stringify({ status }),
     });
@@ -903,8 +1072,8 @@ class ApiClient {
     return this.makeRequest<AdminPinEventsResponse>(`/admin/admin-pin-events?page=${page}&limit=${limit}`);
   }
 
-  async resolveAdminPinEvent(id: string): Promise<ApiResponse<{ id: string }>> {
-    return this.makeRequest<{ id: string }>(`/admin/admin-pin-events/${id}`, {
+  async resolveAdminPinEvent(id: string): Promise<ApiResponse<{ id: string; }>> {
+    return this.makeRequest<{ id: string; }>(`/admin/admin-pin-events/${id}`, {
       method: 'DELETE',
     });
   }
@@ -922,15 +1091,15 @@ class ApiClient {
     );
   }
 
-  async approveDeviceChangeRequest(id: string): Promise<ApiResponse<{ id: string }>> {
-    return this.makeRequest<{ id: string }>(
+  async approveDeviceChangeRequest(id: string): Promise<ApiResponse<{ id: string; }>> {
+    return this.makeRequest<{ id: string; }>(
       `/admin/device-change-requests/${id}/approve`,
       { method: 'POST' },
     );
   }
 
-  async denyDeviceChangeRequest(id: string, reason?: string): Promise<ApiResponse<{ id: string }>> {
-    return this.makeRequest<{ id: string }>(
+  async denyDeviceChangeRequest(id: string, reason?: string): Promise<ApiResponse<{ id: string; }>> {
+    return this.makeRequest<{ id: string; }>(
       `/admin/device-change-requests/${id}/deny`,
       { method: 'POST', body: JSON.stringify({ reason }) },
     );
@@ -973,9 +1142,9 @@ class ApiClient {
     return this.makeRequest<ReportDetail>(`/admin/reports/${encodeURIComponent(id)}`);
   }
 
-  async resolveReport(id: string, status: 'reviewed' | 'dismissed', note?: string): Promise<ApiResponse<{ id: string; status: string; reviewed_at: string }>> {
+  async resolveReport(id: string, status: 'reviewed' | 'dismissed', note?: string): Promise<ApiResponse<{ id: string; status: string; reviewed_at: string; }>> {
     const trimmed = note?.trim();
-    return this.makeRequest<{ id: string; status: string; reviewed_at: string }>(
+    return this.makeRequest<{ id: string; status: string; reviewed_at: string; }>(
       `/admin/reports/${encodeURIComponent(id)}/resolve`,
       { method: 'POST', body: JSON.stringify(trimmed ? { status, note: trimmed } : { status }) },
     );
@@ -984,8 +1153,8 @@ class ApiClient {
   // Reversible delete: the account shows as "Deleted account", is signed out
   // and can't log in; all data is kept and a super admin can restore it.
   // Super admin only (backend answers 403 `forbidden` otherwise).
-  async adminDeleteAccount(userId: string): Promise<ApiResponse<{ deleted: boolean; id: string }>> {
-    return this.makeRequest<{ deleted: boolean; id: string }>(
+  async adminDeleteAccount(userId: string): Promise<ApiResponse<{ deleted: boolean; id: string; }>> {
+    return this.makeRequest<{ deleted: boolean; id: string; }>(
       `/admin/users/${encodeURIComponent(userId)}/delete-account`,
       { method: 'POST', body: JSON.stringify({}) },
     );
@@ -1003,8 +1172,8 @@ class ApiClient {
     return this.makeRequest<DeletedAccountDetail>(`/admin/deleted-accounts/${encodeURIComponent(userId)}`);
   }
 
-  async restoreAccount(userId: string): Promise<ApiResponse<{ restored: boolean }>> {
-    return this.makeRequest<{ restored: boolean }>(
+  async restoreAccount(userId: string): Promise<ApiResponse<{ restored: boolean; }>> {
+    return this.makeRequest<{ restored: boolean; }>(
       `/admin/users/${encodeURIComponent(userId)}/restore`,
       { method: 'POST', body: JSON.stringify({}) },
     );
@@ -1016,8 +1185,8 @@ class ApiClient {
     return this.makeRequest<RecoveryRequestsResponse>(`/admin/recovery-requests?${query.toString()}`);
   }
 
-  async restoreRecoveryRequest(id: string): Promise<ApiResponse<{ restored: boolean }>> {
-    return this.makeRequest<{ restored: boolean }>(
+  async restoreRecoveryRequest(id: string): Promise<ApiResponse<{ restored: boolean; }>> {
+    return this.makeRequest<{ restored: boolean; }>(
       `/admin/recovery-requests/${encodeURIComponent(id)}/restore`,
       { method: 'POST', body: JSON.stringify({}) },
     );
@@ -1030,9 +1199,85 @@ class ApiClient {
     );
   }
 
+  // ---- Honest diagnostics ----
+  // Paginated list of submitted diagnostic reports (admin, or sub_admin with
+  // manage-chats). Pagination fields are siblings of `data` on the response.
+  async getDiagnosticsReports(
+    page: number = 1,
+    limit: number = 25,
+    filter?: string,
+    resolved?: boolean,
+  ): Promise<DiagnosticsListResponse> {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    // The filter box accepts either a user ID (UUID) or a full phone number
+    // (e.g. "+995500504555"). The backend resolves a phone to its user.
+    if (filter) {
+      const trimmed = filter.trim();
+      const isUuid = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(trimmed);
+      params.set(isUuid ? 'user_id' : 'phone', trimmed);
+    }
+    // resolved: true = Resolved section, false = open section, undefined = all.
+    if (resolved !== undefined) params.set('resolved', String(resolved));
+    return this.makeRequest(`/admin/diagnostics?${params.toString()}`) as Promise<DiagnosticsListResponse>;
+  }
+
+  // Permanently delete reports (and their S3 bundles). Bulk; admin or sub_admin
+  // with manage-chats.
+  async deleteDiagnosticsReports(ids: string[]): Promise<ApiResponse<{ deleted: number; storage_freed: number; }>> {
+    return this.makeRequest<{ deleted: number; storage_freed: number; }>(
+      `/admin/diagnostics`,
+      { method: 'DELETE', body: JSON.stringify({ ids }) },
+    );
+  }
+
+  // Mark reports resolved (move to the Resolved section) or re-open them.
+  async resolveDiagnosticsReports(ids: string[], resolved: boolean): Promise<ApiResponse<{ updated: number; resolved: boolean; }>> {
+    return this.makeRequest<{ updated: number; resolved: boolean; }>(
+      `/admin/diagnostics/resolve`,
+      { method: 'POST', body: JSON.stringify({ ids, resolved }) },
+    );
+  }
+
+  // Readable phone-vs-server comparison (admin, or sub_admin with manage-chats).
+  // Overview = chats + sync watermarks; chat = per-message + receipt comparison.
+  async getDiagnosticsComparison(id: string): Promise<ApiResponse<DiagnosticsComparisonOverview>> {
+    return this.makeRequest<DiagnosticsComparisonOverview>(
+      `/admin/diagnostics/${encodeURIComponent(id)}/comparison`,
+    );
+  }
+
+  async getDiagnosticsComparisonChat(id: string, chatId: string): Promise<ApiResponse<DiagnosticsComparisonChat>> {
+    return this.makeRequest<DiagnosticsComparisonChat>(
+      `/admin/diagnostics/${encodeURIComponent(id)}/comparison/chat/${encodeURIComponent(chatId)}`,
+    );
+  }
+
+  // A short-lived presigned download URL for one bundle (SUPER admin only; a
+  // sub_admin gets 403).
+  async getDiagnosticsDownloadUrl(id: string): Promise<ApiResponse<{ url: string; }>> {
+    return this.makeRequest<{ url: string; }>(
+      `/admin/diagnostics/${encodeURIComponent(id)}/download`,
+    );
+  }
+
+  // Ask a user's app to prompt them to send a diagnostics report.
+  async requestDiagnosticsByUuid(userId: string, days?: number): Promise<ApiResponse<{ user_id: string; }>> {
+    return this.makeRequest<{ user_id: string; }>(
+      `/admin/diagnostics/request/uuid`,
+      { method: 'POST', body: JSON.stringify({ user_id: userId, ...(days ? { days } : {}) }) },
+    );
+  }
+
+  async requestDiagnosticsByPhone(phone: string, days?: number): Promise<ApiResponse<{ user_id: string; }>> {
+    return this.makeRequest<{ user_id: string; }>(
+      `/admin/diagnostics/request/phone`,
+      { method: 'POST', body: JSON.stringify({ phone: phone, ...(days ? { days } : {}) }) },
+    );
+  }
+
 }
 
-export { type UserType, type AdminUserType, type UserPermissions, type MarqueeBanner, type PaginatedUsersResponse, type DashboardStats, type Community, type CommunityMember, type CommunityGroup, type StandaloneGroup, type AdminPinEvent, type AdminPinEventsResponse, type DeviceChangeRequest, type DeviceChangeRequestsResponse, type SingleDeviceLock, type AuthMethods, type AuthMethodsSetting, type PinResetRequest, type PinResetRequestsResponse, type ReportTargetType, type ReportReason, type ReportStatus, type ReportStatusFilter, type ReportPersonRef, type ReportChatRef, type ReportListItem, type ReportEvidence, type ReportEvidenceMessage, type ReportDetail, type ReportsResponse, type AccountDeletedBy, type DeletedAccount, type DeletedAccountGroup, type DeletedAccountDetail, type DeletedAccountsResponse, type RecoveryRequestStatus, type RecoveryRequest, type RecoveryRequestsResponse };
+export { type UserType, type AdminUserType, type UserPermissions, type MarqueeBanner, type DiagnosticReport, type PaginatedUsersResponse, type DashboardStats, type Community, type CommunityMember, type CommunityGroup, type StandaloneGroup, type AdminPinEvent, type AdminPinEventsResponse, type DeviceChangeRequest, type DeviceChangeRequestsResponse, type SingleDeviceLock, type AuthMethods, type AuthMethodsSetting, type PinResetRequest, type PinResetRequestsResponse, type ReportTargetType, type ReportReason, type ReportStatus, type ReportStatusFilter, type ReportPersonRef, type ReportChatRef, type ReportListItem, type ReportEvidence, type ReportEvidenceMessage, type ReportDetail, type ReportsResponse, type AccountDeletedBy, type DeletedAccount, type DeletedAccountGroup, type DeletedAccountDetail, type DeletedAccountsResponse, type RecoveryRequestStatus, type RecoveryRequest, type RecoveryRequestsResponse, type UserSortKey, type DiagnosticsComparisonOverview, type DiagnosticsComparisonChat, type DiagnosticsComparisonChatRow, type DiagnosticsComparisonMessage, type DiagnosticsMessageReceipt, type DiagnosticsSyncCompareRow, type DiagnosticsMessageStatus, type DiagnosticsUsage, type DiagnosticsUsageSession };
 export { apiErrorCode };
 
 export const api_client = new ApiClient();

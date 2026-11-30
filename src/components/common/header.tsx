@@ -2,13 +2,23 @@
 
 import { handle_logout } from "@/lib/auth.service";
 import { user_store } from "@/store/user.store";
-import { LoaderCircle, LogOut } from "lucide-react";
+import { LoaderCircle, LogOut, Menu } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import BouncingBalls from "../ui/bouncing-balls";
 import { cn, formatString } from "@/lib/utils";
 
-export default function Header({ className }: { className?: string }) {
+export default function Header({
+  className,
+  onMenuClick,
+  right,
+}: {
+  className?: string;
+  // Mobile hamburger (opens the sidebar drawer); hidden on lg+.
+  onMenuClick?: () => void;
+  // Extra top-bar actions (e.g. the Admin Management link).
+  right?: ReactNode;
+}) {
   const router = useRouter();
 
   useEffect(() => {
@@ -26,6 +36,15 @@ export default function Header({ className }: { className?: string }) {
       <div className="page-shell">
         <div className="flex items-center justify-between gap-2 sm:gap-4 min-h-16 py-2">
           <div className="flex items-center gap-3 min-w-0">
+            {onMenuClick && (
+              <button
+                onClick={onMenuClick}
+                className="lg:hidden -ml-1 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100"
+                aria-label="Open menu"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+            )}
             <div className="w-10 h-10 shrink-0 bg-gradient-to-r from-accent-blue to-accent-violet-dark rounded-xl flex items-center justify-center">
               <span className="text-white text-lg font-bold">A</span>
             </div>
@@ -36,6 +55,7 @@ export default function Header({ className }: { className?: string }) {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-4 min-w-0 shrink-0">
+            {right}
             <div className="flex items-center gap-2 sm:gap-3 bg-gray-50 rounded-lg px-2 py-1.5 sm:px-4 sm:py-2 min-w-0">
               <div className="w-8 h-8 shrink-0 bg-gradient-to-r from-green-500 to-emerald-500 rounded-full flex items-center justify-center">
                 <span className="text-white text-sm font-semibold">

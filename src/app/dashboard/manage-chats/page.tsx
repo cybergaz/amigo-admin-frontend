@@ -109,7 +109,6 @@ export default function ManageChats() {
   const [stats, setStats] = useState<ChatStats | null>(null);
   const [adminGroups, setAdminGroups] = useState<ChatGroup[]>([]);
   const [userGroups, setUserGroups] = useState<ChatGroup[]>([]);
-  const [communityGroups, setCommunityGroups] = useState<ChatGroup[]>([]);
   const [directChats, setDirectChats] = useState<DirectChat[]>([]);
   const [communities, setCommunities] = useState<Community[]>([]);
   const [loading, setLoading] = useState(true);
@@ -151,22 +150,6 @@ export default function ManageChats() {
   const [userGroupsShowDeleted, setUserGroupsShowDeleted] = useState(false);
   const [userGroupsLoading, setUserGroupsLoading] = useState(false);
 
-  // Pagination state for community groups
-  const [communityGroupsPage, setCommunityGroupsPage] = useState(1);
-  const [communityGroupsLimit] = useState(20);
-  const [communityGroupsPagination, setCommunityGroupsPagination] = useState<{
-    currentPage: number;
-    totalPages: number;
-    totalCount: number;
-    limit: number;
-    hasNextPage: boolean;
-    hasPreviousPage: boolean;
-  } | null>(null);
-  const [communityGroupsSearchQuery, setCommunityGroupsSearchQuery] = useState("");
-  const [debouncedCommunityGroupsSearch, setDebouncedCommunityGroupsSearch] = useState("");
-  const [communityGroupsShowDeleted, setCommunityGroupsShowDeleted] = useState(false);
-  const [communityGroupsLoading, setCommunityGroupsLoading] = useState(false);
-
   useEffect(() => {
     loadData();
   }, []);
@@ -191,16 +174,6 @@ export default function ManageChats() {
     return () => clearTimeout(debounceTimer);
   }, [userGroupsSearchQuery]);
 
-  // Debounced search effect for community groups
-  useEffect(() => {
-    const debounceTimer = setTimeout(() => {
-      setDebouncedCommunityGroupsSearch(communityGroupsSearchQuery);
-      setCommunityGroupsPage(1); // Reset to page 1 when search changes
-    }, 700);
-
-    return () => clearTimeout(debounceTimer);
-  }, [communityGroupsSearchQuery]);
-
   // Load direct chats when page or debounced search changes
   useEffect(() => {
     loadDirectChats();
@@ -210,11 +183,6 @@ export default function ManageChats() {
   useEffect(() => {
     loadUserGroups();
   }, [userGroupsPage, debouncedUserGroupsSearch, userGroupsShowDeleted]);
-
-  // Load community groups when page, search, or filter changes
-  useEffect(() => {
-    loadCommunityGroups();
-  }, [communityGroupsPage, debouncedCommunityGroupsSearch, communityGroupsShowDeleted]);
 
   const loadData = async () => {
     try {
@@ -253,69 +221,14 @@ export default function ManageChats() {
       if (response.success && response.data) {
         setUserGroups(response.data.groups);
         setUserGroupsPagination(response.data.pagination);
-
-        // Load members for each group
-        for (const group of response.data.groups) {
-          try {
-            const membersResponse = await api_client.getChatManagementGroupDetails(group.conversationId);
-            if (membersResponse.success && membersResponse.data) {
-              // Use data.members instead of data directly
-              const members = Array.isArray(membersResponse.data.members) ? membersResponse.data.members : [];
-              setGroupMembers(prev => ({
-                ...prev,
-                [group.conversationId]: members
-              }));
-            }
-          } catch (error) {
-            console.error(`Error loading members for group ${group.conversationId}:`, error);
-          }
-        }
+        // Member counts come straight from the list (memberCount); per-group
+        // member lists are fetched lazily by the view / manage dialogs on open.
       }
     } catch (error) {
       console.error("Error loading user groups:", error);
       toast.error("Failed to load user groups");
     } finally {
       setUserGroupsLoading(false);
-    }
-  };
-
-  const loadCommunityGroups = async () => {
-    try {
-      setCommunityGroupsLoading(true);
-      const response = await api_client.getChatManagementGroups(
-        "community_group",
-        communityGroupsPage,
-        communityGroupsLimit,
-        debouncedCommunityGroupsSearch,
-        communityGroupsShowDeleted
-      );
-
-      if (response.success && response.data) {
-        setCommunityGroups(response.data.groups);
-        setCommunityGroupsPagination(response.data.pagination);
-
-        // Load members for each community group
-        for (const group of response.data.groups) {
-          try {
-            const membersResponse = await api_client.getChatManagementGroupDetails(group.conversationId);
-            if (membersResponse.success && membersResponse.data) {
-              // Use data.members instead of data directly
-              const members = Array.isArray(membersResponse.data.members) ? membersResponse.data.members : [];
-              setGroupMembers(prev => ({
-                ...prev,
-                [group.conversationId]: members
-              }));
-            }
-          } catch (error) {
-            console.error(`Error loading members for community group ${group.conversationId}:`, error);
-          }
-        }
-      }
-    } catch (error) {
-      console.error("Error loading community groups:", error);
-      toast.error("Failed to load community groups");
-    } finally {
-      setCommunityGroupsLoading(false);
     }
   };
 
@@ -352,9 +265,9 @@ export default function ManageChats() {
     }
   };
 
-  const handleDeleteChat = (conversationId: number, type: 'dm' | 'group' | 'community_group') => {
+  const handleDeleteChat = (conversationId: number, type: 'dm' | 'group') => {
     setConversationToDelete(conversationId);
-    setActiveTab(type === 'dm' ? 'direct-chats' : type === 'group' ? 'user-groups' : 'community-groups');
+    setActiveTab(type === 'dm' ? 'direct-chats' : 'user-groups');
     setDeleteDialogOpen(true);
   };
 
@@ -375,8 +288,6 @@ export default function ManageChats() {
           await loadDirectChats();
         } else if (activeTab === 'user-groups') {
           await loadUserGroups();
-        } else if (activeTab === 'community-groups') {
-          await loadCommunityGroups();
         }
 
         setConversationToDelete(null);
@@ -393,7 +304,7 @@ export default function ManageChats() {
     setDmSearchQuery(e.target.value);
   };
 
-  const handleReviveChat = async (conversationId: number, type: 'dm' | 'group' | 'community_group') => {
+  const handleReviveChat = async (conversationId: number, type: 'dm' | 'group') => {
     try {
       const response = await api_client.reviveChat(conversationId);
       
@@ -406,8 +317,6 @@ export default function ManageChats() {
           await loadDirectChats();
         } else if (type === 'group' || activeTab === 'user-groups') {
           await loadUserGroups();
-        } else if (type === 'community_group' || activeTab === 'community-groups') {
-          await loadCommunityGroups();
         }
       } else {
         toast.error(response.message || 'Failed to revive conversation');
@@ -510,7 +419,6 @@ export default function ManageChats() {
               <TabsList className="flex w-max">
                 {/* <TabsTrigger value="overview">Overview</TabsTrigger> */}
                 <TabsTrigger value="user-groups">User Groups</TabsTrigger>
-                <TabsTrigger value="community-groups">Community Groups</TabsTrigger>
                 <TabsTrigger value="direct-chats">Direct Chats</TabsTrigger>
               </TabsList>
             </div>
@@ -534,26 +442,6 @@ export default function ManageChats() {
               onShowDeletedChange={setUserGroupsShowDeleted}
               title="User Groups"
               description="User Created Groups • Manage groups created by users"
-            />
-          </TabsContent>
-
-          {/* Community Groups Tab */}
-          <TabsContent value="community-groups" className="space-y-6">
-            <GroupsTable
-              groups={communityGroups}
-              groupMembers={groupMembers}
-              onDelete={(id) => handleDeleteChat(id, 'community_group')}
-              onRevive={(id) => handleReviveChat(id, 'community_group')}
-              onMembersUpdated={handleMembersUpdated}
-              pagination={communityGroupsPagination}
-              onPageChange={setCommunityGroupsPage}
-              searchQuery={communityGroupsSearchQuery}
-              onSearchChange={(e) => setCommunityGroupsSearchQuery(e.target.value)}
-              loading={communityGroupsLoading}
-              showDeleted={communityGroupsShowDeleted}
-              onShowDeletedChange={setCommunityGroupsShowDeleted}
-              title="Community Groups"
-              description="Community Groups • Admin managed community groups"
             />
           </TabsContent>
 
@@ -768,7 +656,7 @@ function GroupsTable({
                         </div>
                       </TableCell>
                       <TableCell>
-                        <Badge variant="secondary">{members.length} members</Badge>
+                        <Badge variant="secondary">{group.memberCount ?? members.length} members</Badge>
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex gap-2 justify-end">

@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { api_client, apiErrorCode, type UserType, type PaginatedUsersResponse } from '@/lib/api-client';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { api_client, apiErrorCode, type UserType, type PaginatedUsersResponse, type UserSortKey } from '@/lib/api-client';
 import { usePinLoginEnabled } from '@/lib/auth-methods';
 import { DELETE_RESTORABLE_COPY, ERASE_COPY, deleteErrorMessage } from '@/lib/account-restore';
 import {
@@ -42,7 +42,10 @@ import {
   Eye,
   Search,
   Trash2,
-  UserX
+  UserX,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn, formatString } from '@/lib/utils';
@@ -381,12 +384,26 @@ const UsersTable: React.FC<UsersTableProps> = ({ className, searchTerm = '', onS
   // PIN tools are hidden (not removed) while the "PIN login" switch is off.
   const pinLoginEnabled = usePinLoginEnabled() === true;
 
+  // Server-side sort (so it orders ALL users, not just the current page). A ref
+  // mirrors the state so fetchUsers always reads the current sort even from the
+  // debounced-search closure.
+  const [sortKey, setSortKey] = useState<UserSortKey | null>(null);
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const sortRef = useRef<{ key: UserSortKey | null; dir: 'asc' | 'desc' }>({ key: null, dir: 'desc' });
+
   const fetchUsers = async (page: number = 1, search?: string) => {
     try {
       setLoading(true);
       setError(null);
 
-      const response = await api_client.getUsers(page, 20, search);
+      const response = await api_client.getUsers(
+        page,
+        20,
+        search,
+        undefined,
+        sortRef.current.key ?? undefined,
+        sortRef.current.dir,
+      );
 
       if (response.success && response.data) {
         setUsers(response.data.users);
@@ -687,6 +704,33 @@ const UsersTable: React.FC<UsersTableProps> = ({ className, searchTerm = '', onS
     fetchUsers();
   }, []);
 
+  // Click a sortable header: same column flips direction; a new column starts
+  // A→Z for the name and newest-first for last seen / version. Refetches page 1.
+  const toggleSort = (key: UserSortKey) => {
+    const sameKey = sortKey === key;
+    const nextDir: 'asc' | 'desc' = sameKey
+      ? (sortDir === 'asc' ? 'desc' : 'asc')
+      : (key === 'name' ? 'asc' : 'desc');
+    sortRef.current = { key, dir: nextDir };
+    setSortKey(key);
+    setSortDir(nextDir);
+    fetchUsers(1, searchTerm);
+  };
+
+  const SortHead: React.FC<{ label: string; col: UserSortKey; className?: string }> = ({ label, col, className }) => (
+    <button
+      type="button"
+      onClick={() => toggleSort(col)}
+      className={cn('flex items-center gap-1 hover:text-foreground transition-colors', className)}
+      title={`Sort by ${label.toLowerCase()}`}
+    >
+      {label}
+      {sortKey === col
+        ? (sortDir === 'asc' ? <ArrowUp className="h-3.5 w-3.5" /> : <ArrowDown className="h-3.5 w-3.5" />)
+        : <ArrowUpDown className="h-3.5 w-3.5 opacity-40" />}
+    </button>
+  );
+
   return (
     <div className={`${className} relative bg-black/3 p-8 max-sm:p-2 max-sm:py-4 rounded-xl max-w-[1600px] mx-auto`}>
       <div className="flex items-center justify-between mb-6">
@@ -742,14 +786,20 @@ const UsersTable: React.FC<UsersTableProps> = ({ className, searchTerm = '', onS
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className='pl-5 max-sm:pl-2'>User Name</TableHead>
+                  <TableHead className='pl-5 max-sm:pl-2'>
+                    <SortHead label="User Name" col="name" />
+                  </TableHead>
                   <TableHead>Online Status</TableHead>
                   <TableHead>Role</TableHead>
                   <TableHead>Call Access</TableHead>
                   <TableHead>Joined At</TableHead>
-                  <TableHead>Last Seen</TableHead>
+                  <TableHead>
+                    <SortHead label="Last Seen" col="last_seen" />
+                  </TableHead>
                   <TableHead>Location</TableHead>
-                  <TableHead>Version</TableHead>
+                  <TableHead>
+                    <SortHead label="Version" col="app_version" />
+                  </TableHead>
                   <TableHead>Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -1033,6 +1083,23 @@ const UsersTable: React.FC<UsersTableProps> = ({ className, searchTerm = '', onS
           </DialogHeader>
 
           <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3 rounded-lg bg-black/3 px-3 py-2 min-w-0">
+              <span className="text-xs text-gray-500 shrink-0">User ID</span>
+              <button
+                type="button"
+                className="font-mono text-xs break-all text-right hover:underline"
+                title="Click to copy"
+                onClick={() => {
+                  if (selectedUser?.id != null) {
+                    navigator.clipboard?.writeText(String(selectedUser.id));
+                    toast.success('User ID copied');
+                  }
+                }}
+              >
+                {selectedUser?.id ?? '—'}
+              </button>
+            </div>
+
             <div className="bg-black/3 rounded-lg p-4">
               <h3 className="font-semibold mb-3">Current Status</h3>
               <div className="space-y-2">

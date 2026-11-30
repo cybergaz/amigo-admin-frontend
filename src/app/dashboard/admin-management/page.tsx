@@ -18,7 +18,6 @@ import { PageShell } from "@/components/common/page-shell";
 const AVAILABLE_PERMISSIONS = [
   { key: "dashboard", label: "Dashboard", description: "View user statistics and management" },
   { key: "manage-chats", label: "Manage Chats", description: "View and manage chat conversations" },
-  { key: "manage-groups", label: "Manage Groups", description: "Create and manage groups" },
   { key: "admin-management", label: "Admin Management", description: "Create and manage other admins" },
 ];
 
