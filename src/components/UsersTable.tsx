@@ -51,6 +51,7 @@ import { toast } from 'sonner';
 import { cn, formatString } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import BouncingBalls from './ui/bouncing-balls';
+import DeleteByVersionDialog from './DeleteByVersionDialog';
 
 const COUNTRY_CODES = [
   { dialCode: '+93', flag: '🇦🇫', name: 'Afghanistan' },
@@ -372,6 +373,8 @@ const UsersTable: React.FC<UsersTableProps> = ({ className, searchTerm = '', onS
   const [locationInfo, setLocationInfo] = useState<LocationInfo | null>(null);
   const [updating, setUpdating] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // "Delete by version" (bulk reversible delete) — super admin only.
+  const [deleteByVersionOpen, setDeleteByVersionOpen] = useState(false);
   const [phoneCountryCode, setPhoneCountryCode] = useState('+1');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [updatingPhone, setUpdatingPhone] = useState(false);
@@ -735,16 +738,30 @@ const UsersTable: React.FC<UsersTableProps> = ({ className, searchTerm = '', onS
     <div className={`${className} relative bg-black/3 p-8 max-sm:p-2 max-sm:py-4 rounded-xl max-w-[1600px] mx-auto`}>
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-2xl font-bold">Users Management</h2>
-        <Button
-          onClick={() => fetchUsers(pagination.currentPage, searchTerm)}
-          variant="outline"
-          disabled={loading}
-        >
-          <RefreshCw className={`h-4 w-4 mr-2 max-sm:mr-0 ${loading ? 'animate-spin' : ''}`} />
-          <span className='max-sm:hidden'>
-            Refresh
-          </span>
-        </Button>
+        <div className="flex items-center gap-2">
+          {isSuperAdmin && (
+            <Button
+              onClick={() => setDeleteByVersionOpen(true)}
+              variant="outline"
+              className="text-red-700 border-red-300 hover:bg-red-50 hover:text-red-800"
+            >
+              <UserX className="h-4 w-4 mr-2 max-sm:mr-0" />
+              <span className='max-sm:hidden'>
+                Delete by version
+              </span>
+            </Button>
+          )}
+          <Button
+            onClick={() => fetchUsers(pagination.currentPage, searchTerm)}
+            variant="outline"
+            disabled={loading}
+          >
+            <RefreshCw className={`h-4 w-4 mr-2 max-sm:mr-0 ${loading ? 'animate-spin' : ''}`} />
+            <span className='max-sm:hidden'>
+              Refresh
+            </span>
+          </Button>
+        </div>
       </div>
 
       {/* Search Bar */}
@@ -1283,6 +1300,14 @@ const UsersTable: React.FC<UsersTableProps> = ({ className, searchTerm = '', onS
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {isSuperAdmin && (
+        <DeleteByVersionDialog
+          open={deleteByVersionOpen}
+          onOpenChange={setDeleteByVersionOpen}
+          onDeleted={() => fetchUsers(pagination.currentPage, searchTerm)}
+        />
+      )}
 
       {/* Delete choice: reversible delete or permanent erase */}
       <Dialog

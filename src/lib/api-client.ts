@@ -501,6 +501,51 @@ interface RecoveryRequestsResponse {
   total: number;
 }
 
+// --- Delete by version (bulk reversible delete; super admin only) ---
+interface AppVersionCount {
+  version: string;
+  count: number;
+}
+
+interface AppVersionsResponse {
+  // Newest first; live, non-admin accounts only.
+  versions: AppVersionCount[];
+  // NULL / empty / unreadable app_version.
+  unknown_count: number;
+  total: number;
+}
+
+interface VersionDeleteCandidate {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  role: string;
+  app_version: string | null;
+  last_seen: string | null;
+  created_at: string | null;
+}
+
+interface VersionDeleteCandidatesResponse {
+  users: VersionDeleteCandidate[];
+  total: number;
+  // true when more matched than the server lists (`limit`).
+  truncated: boolean;
+  limit: number;
+}
+
+type BulkDeleteResult =
+  | { id: string; result: 'deleted'; }
+  | { id: string; result: 'skipped'; reason: string; }
+  | { id: string; result: 'failed'; error: string; };
+
+interface BulkDeleteAccountsResponse {
+  results: BulkDeleteResult[];
+  deleted: number;
+  skipped: number;
+  failed: number;
+}
+
 // Failure bodies carry a machine code in `error` (house envelope), which the
 // shared ApiResponse type does not declare.
 const apiErrorCode = (res: ApiResponse<unknown>): string | undefined =>
@@ -1160,6 +1205,30 @@ class ApiClient {
     );
   }
 
+  // --- Delete by version: super admin only (backend answers 403 `forbidden`). ---
+  async getAppVersions(): Promise<ApiResponse<AppVersionsResponse>> {
+    return this.makeRequest<AppVersionsResponse>('/admin/users/app-versions');
+  }
+
+  // Live, non-admin accounts on a version strictly older than `below`
+  // (semantic compare), plus unknown versions when `includeUnknown`.
+  async getVersionDeleteCandidates(below: string, includeUnknown: boolean): Promise<ApiResponse<VersionDeleteCandidatesResponse>> {
+    const query = new URLSearchParams({ below });
+    if (includeUnknown) query.set('include_unknown', '1');
+    return this.makeRequest<VersionDeleteCandidatesResponse>(`/admin/users/delete-by-version/candidates?${query.toString()}`);
+  }
+
+  // The same reversible delete as adminDeleteAccount, for up to 500 ids. With
+  // `below` / `includeUnknown` the server re-checks each account's version.
+  async adminDeleteAccounts(userIds: string[], filter?: { below: string; includeUnknown: boolean; }): Promise<ApiResponse<BulkDeleteAccountsResponse>> {
+    return this.makeRequest<BulkDeleteAccountsResponse>('/admin/users/delete-accounts', {
+      method: 'POST',
+      body: JSON.stringify(filter
+        ? { user_ids: userIds, below: filter.below, include_unknown: filter.includeUnknown }
+        : { user_ids: userIds }),
+    });
+  }
+
   // --- Deleted accounts: any admin can view, only the super admin restores. ---
   async getDeletedAccounts(page: number = 1, limit: number = 20, search: string = ''): Promise<ApiResponse<DeletedAccountsResponse>> {
     const query = new URLSearchParams({ page: String(page), limit: String(limit) });
@@ -1277,7 +1346,7 @@ class ApiClient {
 
 }
 
-export { type UserType, type AdminUserType, type UserPermissions, type MarqueeBanner, type DiagnosticReport, type PaginatedUsersResponse, type DashboardStats, type Community, type CommunityMember, type CommunityGroup, type StandaloneGroup, type AdminPinEvent, type AdminPinEventsResponse, type DeviceChangeRequest, type DeviceChangeRequestsResponse, type SingleDeviceLock, type AuthMethods, type AuthMethodsSetting, type PinResetRequest, type PinResetRequestsResponse, type ReportTargetType, type ReportReason, type ReportStatus, type ReportStatusFilter, type ReportPersonRef, type ReportChatRef, type ReportListItem, type ReportEvidence, type ReportEvidenceMessage, type ReportDetail, type ReportsResponse, type AccountDeletedBy, type DeletedAccount, type DeletedAccountGroup, type DeletedAccountDetail, type DeletedAccountsResponse, type RecoveryRequestStatus, type RecoveryRequest, type RecoveryRequestsResponse, type UserSortKey, type DiagnosticsComparisonOverview, type DiagnosticsComparisonChat, type DiagnosticsComparisonChatRow, type DiagnosticsComparisonMessage, type DiagnosticsMessageReceipt, type DiagnosticsSyncCompareRow, type DiagnosticsMessageStatus, type DiagnosticsUsage, type DiagnosticsUsageSession };
+export { type UserType, type AdminUserType, type UserPermissions, type MarqueeBanner, type DiagnosticReport, type PaginatedUsersResponse, type DashboardStats, type Community, type CommunityMember, type CommunityGroup, type StandaloneGroup, type AdminPinEvent, type AdminPinEventsResponse, type DeviceChangeRequest, type DeviceChangeRequestsResponse, type SingleDeviceLock, type AuthMethods, type AuthMethodsSetting, type PinResetRequest, type PinResetRequestsResponse, type ReportTargetType, type ReportReason, type ReportStatus, type ReportStatusFilter, type ReportPersonRef, type ReportChatRef, type ReportListItem, type ReportEvidence, type ReportEvidenceMessage, type ReportDetail, type ReportsResponse, type AccountDeletedBy, type DeletedAccount, type DeletedAccountGroup, type DeletedAccountDetail, type DeletedAccountsResponse, type AppVersionCount, type AppVersionsResponse, type VersionDeleteCandidate, type VersionDeleteCandidatesResponse, type BulkDeleteResult, type BulkDeleteAccountsResponse, type RecoveryRequestStatus, type RecoveryRequest, type RecoveryRequestsResponse, type UserSortKey, type DiagnosticsComparisonOverview, type DiagnosticsComparisonChat, type DiagnosticsComparisonChatRow, type DiagnosticsComparisonMessage, type DiagnosticsMessageReceipt, type DiagnosticsSyncCompareRow, type DiagnosticsMessageStatus, type DiagnosticsUsage, type DiagnosticsUsageSession };
 export { apiErrorCode };
 
 export const api_client = new ApiClient();

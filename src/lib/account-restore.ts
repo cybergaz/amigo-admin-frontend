@@ -22,7 +22,24 @@ const DELETE_ERRORS: Record<string, string> = {
   admin_cannot_delete: "Admin accounts can't be deleted here.",
   user_not_found: "This account no longer exists.",
   already_deleted: "This account is already deleted.",
+  // Delete by version (bulk).
+  invalid_version: "Pick a version from the list.",
+  no_ids: "Pick at least one account.",
+  too_many_ids: "Too many accounts in one request.",
 };
+
+// Why the bulk delete (Delete by version) skipped an account.
+const BULK_SKIP_LABELS: Record<string, string> = {
+  not_found: "no longer exist",
+  user_not_found: "no longer exist",
+  self: "are your own account",
+  admin_account: "are admin accounts",
+  admin_cannot_delete: "are admin accounts",
+  already_deleted: "were already deleted",
+  version_not_matching: "updated their app since the list was loaded",
+};
+
+export const bulkSkipLabel = (reason: string) => BULK_SKIP_LABELS[reason] || reason;
 
 const RESTORE_ERRORS: Record<string, string> = {
   ...COMMON_ERRORS,
